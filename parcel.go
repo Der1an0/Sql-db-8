@@ -2,6 +2,9 @@ package main
 
 import (
 	"database/sql"
+	"errors"
+	"fmt"
+	"time"
 )
 
 type ParcelStore struct {
@@ -14,9 +17,22 @@ func NewParcelStore(db *sql.DB) ParcelStore {
 
 func (s ParcelStore) Add(p Parcel) (int, error) {
 	// реализуйте добавление строки в таблицу parcel, используйте данные из переменной p
+	createdAt := time.Now().UTC().Format(time.RFC3339)
+	result, err := s.db.Exec(
+		"INSERT INTO parcel(client, status, address, created_at) VALUES (?, ?, ?, ?)",
+		p.Client, p.Status, p.Address, createdAt,
+	)
+	if err != nil {
+		return 0, fmt.Errorf("failed to add parcel: %w", err)
+	}
 
 	// верните идентификатор последней добавленной записи
-	return 0, nil
+	id, err := result.LastInsertId()
+	if err != nil {
+		return 0, fmt.Errorf("failed to get last insert id: %w", err)
+	}
+
+	return int(id), nil
 }
 
 func (s ParcelStore) Get(number int) (Parcel, error) {
@@ -25,6 +41,17 @@ func (s ParcelStore) Get(number int) (Parcel, error) {
 
 	// заполните объект Parcel данными из таблицы
 	p := Parcel{}
+	err := s.db.QueryRow(
+		"SELECT number, client, status, address, created_at FROM parcel WHERE number = ?",
+		number,
+	).Scan(&p.Number, &p.Client, &p.Status, &p.Address, &p.CreatedAt)
+
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return Parcel{}, fmt.Errorf("parcel with number %d not found", number)
+		}
+		return Parcel{}, fmt.Errorf("failed to get parcel: %w", err)
+	}
 
 	return p, nil
 }
@@ -36,11 +63,47 @@ func (s ParcelStore) GetByClient(client int) ([]Parcel, error) {
 	// заполните срез Parcel данными из таблицы
 	var res []Parcel
 
+	rows, err := s.db.Query(
+		"SELECT number, client, status, address, created_at FROM parcel WHERE client = ?",
+		client,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get parcels by client: %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var p Parcel
+		err := rows.Scan(&p.Number, &p.Client, &p.Status, &p.Address, &p.CreatedAt)
+		if err != nil {
+			return nil, fmt.Errorf("failed to scan parcel row: %w", err)
+		}
+		res = append(res, p)
+	}
+
+	if err = rows.Err(); err != nil {
+		return nil, fmt.Errorf("rows error: %w", err)
+	}
+
 	return res, nil
 }
 
 func (s ParcelStore) SetStatus(number int, status string) error {
 	// реализуйте обновление статуса в таблице parcel
+
+	_, err := s.Get(number)
+	if err != nil {
+		return err // возвращаем ошибку от Get если посылка не найдена
+	}
+
+	_, err = s.db.Exec(
+		"UPDATE parcel SET status = ? WHERE number = ?",
+		status, number,
+	)
+
+	if err != nil {
+		return fmt.Errorf("failed to update status: %w", err)
+	}
 
 	return nil
 }
@@ -49,12 +112,52 @@ func (s ParcelStore) SetAddress(number int, address string) error {
 	// реализуйте обновление адреса в таблице parcel
 	// менять адрес можно только если значение статуса registered
 
+	p, err := s.Get(number)
+	if err != nil {
+		return err
+	}
+
+	// Проверяем статус
+	if p.Status != ParcelStatusRegistered {
+		return errors.New("can only change address for registered parcels")
+	}
+
+	// Обновляем адрес
+	_, err = s.db.Exec(
+		"UPDATE parcel SET address = ? WHERE number = ?",
+		address, number,
+	)
+
+	if err != nil {
+		return fmt.Errorf("failed to update address: %w", err)
+	}
+
 	return nil
 }
 
 func (s ParcelStore) Delete(number int) error {
 	// реализуйте удаление строки из таблицы parcel
 	// удалять строку можно только если значение статуса registered
+
+	p, err := s.Get(number)
+	if err != nil {
+		return err
+	}
+
+	// Проверяем статус
+	if p.Status != ParcelStatusRegistered {
+		return errors.New("can only delete registered parcels")
+	}
+
+	// Удаляем посылку
+	_, err = s.db.Exec(
+		"DELETE FROM parcel WHERE number = ?",
+		number,
+	)
+
+	if err != nil {
+		return fmt.Errorf("failed to delete parcel: %w", err)
+	}
 
 	return nil
 }
