@@ -112,24 +112,27 @@ func (s ParcelStore) SetAddress(number int, address string) error {
 	// реализуйте обновление адреса в таблице parcel
 	// менять адрес можно только если значение статуса registered
 
-	p, err := s.Get(number)
-	if err != nil {
-		return err
-	}
-
-	// Проверяем статус
-	if p.Status != ParcelStatusRegistered {
-		return errors.New("can only change address for registered parcels")
-	}
-
-	// Обновляем адрес
-	_, err = s.db.Exec(
-		"UPDATE parcel SET address = ? WHERE number = ?",
-		address, number,
+	result, err := s.db.Exec(
+		"UPDATE parcel SET address = ? WHERE number = ? AND status = ?",
+		address, number, ParcelStatusRegistered,
 	)
 
 	if err != nil {
 		return fmt.Errorf("failed to update address: %w", err)
+	}
+
+	rowsAffected, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("failed to get rows affected: %w", err)
+	}
+
+	if rowsAffected == 0 {
+		// Проверяем существует ли посылка вообще
+		_, err := s.Get(number)
+		if err != nil {
+			return err // возвращаем ошибку "not found"
+		}
+		return errors.New("can only change address for registered parcels")
 	}
 
 	return nil
@@ -139,24 +142,29 @@ func (s ParcelStore) Delete(number int) error {
 	// реализуйте удаление строки из таблицы parcel
 	// удалять строку можно только если значение статуса registered
 
-	p, err := s.Get(number)
-	if err != nil {
-		return err
-	}
-
-	// Проверяем статус
-	if p.Status != ParcelStatusRegistered {
-		return errors.New("can only delete registered parcels")
-	}
-
-	// Удаляем посылку
-	_, err = s.db.Exec(
-		"DELETE FROM parcel WHERE number = ?",
-		number,
+	result, err := s.db.Exec(
+		"DELETE FROM parcel WHERE number = ? AND status = ?",
+		number, ParcelStatusRegistered,
 	)
 
 	if err != nil {
 		return fmt.Errorf("failed to delete parcel: %w", err)
+	}
+
+	// Проверяем, была ли удалена хотя бы одна строка
+	rowsAffected, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("failed to get rows affected: %w", err)
+	}
+
+	if rowsAffected == 0 {
+		// Либо посылка не существует, либо у нее не статус 'registered'
+		// Проверяем существует ли посылка вообще
+		_, err := s.Get(number)
+		if err != nil {
+			return err // возвращаем ошибку "not found"
+		}
+		return errors.New("can only delete registered parcels")
 	}
 
 	return nil

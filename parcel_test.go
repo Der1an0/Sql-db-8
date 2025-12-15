@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -51,7 +52,14 @@ func TestAddGetDelete(t *testing.T) {
 
 	retrievedParcel, err := store.Get(id)
 	require.NoError(t, err)
-	require.Equal(t, id, retrievedParcel.Number)
+
+	expectedParcel := parcel
+	expectedParcel.Number = id
+	expectedParcel.CreatedAt = retrievedParcel.CreatedAt
+
+	// Сравниваем всю структуру целиком
+	assert.Equal(t, expectedParcel, retrievedParcel)
+
 	require.Equal(t, parcel.Client, retrievedParcel.Client)
 	require.Equal(t, parcel.Status, retrievedParcel.Status)
 	require.Equal(t, parcel.Address, retrievedParcel.Address)
@@ -179,7 +187,7 @@ func TestGetByClient(t *testing.T) {
 		expectedParcel, exists := parcelMap[parcel.Number]
 		require.True(t, exists, "Parcel with number %d not found in map", parcel.Number)
 		// убедитесь, что значения полей полученных посылок заполнены верно
-		require.Equal(t, expectedParcel.Number, parcel.Number)
+		require.Equal(t, expectedParcel, parcel)
 		require.Equal(t, expectedParcel.Client, parcel.Client)
 		require.Equal(t, expectedParcel.Status, parcel.Status)
 		require.Equal(t, expectedParcel.Address, parcel.Address)
