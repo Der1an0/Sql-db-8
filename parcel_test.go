@@ -60,11 +60,6 @@ func TestAddGetDelete(t *testing.T) {
 	// Сравниваем всю структуру целиком
 	assert.Equal(t, expectedParcel, retrievedParcel)
 
-	require.Equal(t, parcel.Client, retrievedParcel.Client)
-	require.Equal(t, parcel.Status, retrievedParcel.Status)
-	require.Equal(t, parcel.Address, retrievedParcel.Address)
-	require.NotEmpty(t, retrievedParcel.CreatedAt)
-
 	// delete
 	// удалите добавленную посылку, убедитесь в отсутствии ошибки
 	err = store.Delete(id)
@@ -188,9 +183,6 @@ func TestGetByClient(t *testing.T) {
 		require.True(t, exists, "Parcel with number %d not found in map", parcel.Number)
 		// убедитесь, что значения полей полученных посылок заполнены верно
 		require.Equal(t, expectedParcel, parcel)
-		require.Equal(t, expectedParcel.Client, parcel.Client)
-		require.Equal(t, expectedParcel.Status, parcel.Status)
-		require.Equal(t, expectedParcel.Address, parcel.Address)
-		require.NotEmpty(t, parcel.CreatedAt)
+
 	}
 }
